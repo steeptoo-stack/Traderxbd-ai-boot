@@ -1,26 +1,33 @@
 {
   "manifest_version": 3,
   "name": "TraderXBD – AI BOT",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Floating AI trading assistant that automatically detects and analyzes your currently open Quotex chart.",
+  "icons": {
+    "16": "icon16.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
   "permissions": [
     "activeTab",
-    "storage"
+    "storage",
+    "scripting",
+    "tabs"
   ],
   "host_permissions": [
-    "https://*.qxbroker.com/*",
-    "https://*.quotex.io/*",
-    "https://*.quotex.com/*",
-    "https://*.quotex.market/*",
-    "https://*/*",
-    "http://localhost:3000/*"
+    "<all_urls>"
   ],
   "background": {
     "service_worker": "background.js"
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "TraderXBD – AI BOT"
+    "default_title": "TraderXBD – AI BOT",
+    "default_icon": {
+      "16": "icon16.png",
+      "48": "icon48.png",
+      "128": "icon128.png"
+    }
   },
   "content_scripts": [
     {
@@ -28,20 +35,36 @@
         "https://*.qxbroker.com/*",
         "https://*.quotex.io/*",
         "https://*.quotex.com/*",
-        "https://*.quotex.market/*"
+        "https://*.quotex.market/*",
+        "https://*.quotex.trade/*",
+        "https://*.market-qx.pro/*"
       ],
       "js": ["content.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://*.run.app/*",
+        "https://*.vercel.app/*",
+        "https://*.onrender.com/*",
+        "http://localhost:3000/*",
+        "http://127.0.0.1:3000/*"
+      ],
+      "js": ["dashboard-bridge.js"],
       "run_at": "document_idle"
     }
   ],
   "web_accessible_resources": [
     {
-      "resources": ["logo.jpg"],
+      "resources": ["logo.jpg", "icon16.png", "icon48.png", "icon128.png"],
       "matches": [
         "https://*.qxbroker.com/*",
         "https://*.quotex.io/*",
         "https://*.quotex.com/*",
-        "https://*.quotex.market/*"
+        "https://*.quotex.market/*",
+        "https://*.quotex.trade/*",
+        "https://*.market-qx.pro/*",
+        "<all_urls>"
       ]
     }
   ]

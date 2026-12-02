@@ -102,18 +102,36 @@ wss.on('connection', (ws) => {
   });
 });
 
+// Ensure Google Sign-In popup communication works across browser environments
+app.use((req, res, next) => {
+  if (!req.path.startsWith('/api/')) {
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+  }
+  next();
+});
+
 // Strict origin-aware CORS for Chrome Extension & App Origins (never wildcard on auth routes)
 app.use((req, res, next) => {
   const origin = req.headers.origin;
   const appUrl = process.env.APP_URL?.replace(/\/+$/, '');
+  const frontendUrl = process.env.FRONTEND_URL?.replace(/\/+$/, '');
+  const extraOrigins = (process.env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((s) => s.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+
   const isAllowedExtension =
     typeof origin === 'string' && origin.startsWith('chrome-extension://');
   const isSameOrigin =
     typeof origin === 'string' &&
     (origin === 'http://localhost:3000' ||
+      origin === 'http://127.0.0.1:3000' ||
       origin === appUrl ||
+      origin === frontendUrl ||
+      extraOrigins.includes(origin) ||
       origin.endsWith('.run.app') ||
-      origin.endsWith('.vercel.app'));
+      origin.endsWith('.vercel.app') ||
+      origin.endsWith('.onrender.com'));
 
   if (origin && (isAllowedExtension || isSameOrigin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
@@ -342,25 +360,60 @@ app.delete('/api/signals/:id', requireAuthOrExtension, async (req: AuthRequest, 
   }
 });
 
-app.get('/api/extension/download', async (_req, res) => {
+app.get('/api/extension/download', async (req, res) => {
   try {
     const extensionDir = path.resolve(__dirname, 'extension');
-    const files = ['manifest.json', 'background.js', 'content.js', 'popup.html', 'popup.js', 'logo.jpg'];
+    const requiredFiles = [
+      'manifest.json',
+      'background.js',
+      'content.js',
+      'dashboard-bridge.js',
+      'popup.html',
+      'popup.js',
+      'logo.jpg',
+      'icon16.png',
+      'icon48.png',
+      'icon128.png',
+    ];
     const zip = new JSZip();
 
-    for (const file of files) {
+    for (const file of requiredFiles) {
       const fullPath = path.join(extensionDir, file);
-      if (fs.existsSync(fullPath)) {
-        zip.file(file, fs.readFileSync(fullPath));
+      if (!fs.existsSync(fullPath)) {
+        return res
+          .status(500)
+          .json({ error: `Extension package is missing required file: ${file}` });
       }
+      zip.file(file, fs.readFileSync(fullPath));
     }
 
-    const buffer = await zip.generateAsync({ type: 'nodebuffer' });
+    const forwardedProto = req.headers['x-forwarded-proto'];
+    const proto =
+      typeof forwardedProto === 'string'
+        ? forwardedProto.split(',')[0].trim()
+        : req.protocol || 'https';
+    const host = req.get('host');
+    const detectedBackendUrl =
+      (host ? `${proto}://${host}` : process.env.APP_URL) || 'http://localhost:3000';
+
+    zip.file(
+      'defaults.json',
+      JSON.stringify({ defaultBackendUrl: detectedBackendUrl.replace(/\/+$/, '') }, null, 2)
+    );
+
+    const buffer = await zip.generateAsync({
+      type: 'nodebuffer',
+      compression: 'DEFLATE',
+      compressionOptions: { level: 6 },
+    });
+
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader(
       'Content-Disposition',
       'attachment; filename="traderxbd-ai-bot-extension.zip"'
     );
+    res.setHeader('Content-Length', String(buffer.length));
+    res.setHeader('Cache-Control', 'no-store');
     res.send(buffer);
   } catch (error) {
     console.error('Extension bundle error:', error);

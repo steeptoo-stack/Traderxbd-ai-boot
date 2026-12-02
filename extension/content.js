@@ -19,9 +19,10 @@
       touch-action: none;
       display: flex;
       flex-direction: column;
-      align-items: flex-end;
       gap: 10px;
     }
+    .txbd-anchor.align-right { align-items: flex-end; }
+    .txbd-anchor.align-left { align-items: flex-start; }
     .txbd-launcher {
       display: flex;
       align-items: center;
@@ -81,8 +82,8 @@
     .txbd-power-off { color: #f59e0b; border-color: rgba(245, 158, 11, 0.35); }
 
     .txbd-panel {
-      width: 372px;
-      max-height: 78vh;
+      width: min(372px, calc(100vw - 24px));
+      max-height: 75vh;
       overflow-y: auto;
       border-radius: 16px;
       background: rgba(7, 11, 22, 0.97);
@@ -178,7 +179,7 @@
   shadow.appendChild(root);
 
   const state = {
-    x: window.innerWidth - 290,
+    x: Math.max(12, window.innerWidth - 290),
     y: 84,
     botEnabled: true,
     minimized: false,
@@ -189,11 +190,22 @@
     signal: null,
   };
 
+  function clampPosition() {
+    state.x = Math.min(Math.max(12, state.x), Math.max(12, window.innerWidth - 90));
+    state.y = Math.min(Math.max(12, state.y), Math.max(12, window.innerHeight - 64));
+  }
+
+  window.addEventListener('resize', () => {
+    clampPosition();
+    render();
+  });
+
   chrome.storage.local.get(['posX', 'posY', 'botEnabled', 'widgetHidden'], (res) => {
-    if (typeof res.posX === 'number') state.x = Math.min(Math.max(12, res.posX), window.innerWidth - 100);
-    if (typeof res.posY === 'number') state.y = Math.min(Math.max(12, res.posY), window.innerHeight - 64);
+    if (typeof res.posX === 'number') state.x = res.posX;
+    if (typeof res.posY === 'number') state.y = res.posY;
     if (typeof res.botEnabled === 'boolean') state.botEnabled = res.botEnabled;
     if (typeof res.widgetHidden === 'boolean') state.hidden = res.widgetHidden;
+    clampPosition();
     render();
   });
 
@@ -202,12 +214,18 @@
       if (typeof msg.botEnabled === 'boolean') state.botEnabled = msg.botEnabled;
       if (typeof msg.widgetHidden === 'boolean') state.hidden = msg.widgetHidden;
       render();
+    } else if (msg?.type === 'TRADERXBD_SHOW_SIGNAL' && msg.signal) {
+      state.signal = msg.signal;
+      state.error = null;
+      state.loading = false;
+      state.hidden = false;
+      state.minimized = false;
+      state.panelOpen = true;
+      render();
     }
   });
 
   function extractVisibleChartHint() {
-    // Only inspect non-sensitive chart header / asset selector / timeframe labels if visible.
-    // Never access inputs, passwords, account balances, or payment elements.
     const candidates = document.querySelectorAll(
       '[class*="asset"], [class*="pair"], [class*="chart-header"], [class*="timeframe"], [class*="tab__label"]'
     );
@@ -287,11 +305,20 @@
       const dx = e.clientX - dragStart.px;
       const dy = e.clientY - dragStart.py;
       if (Math.abs(dx) > 5 || Math.abs(dy) > 5) moved = true;
-      state.x = Math.min(Math.max(8, dragStart.sx + dx), window.innerWidth - 76);
-      state.y = Math.min(Math.max(8, dragStart.sy + dy), window.innerHeight - 60);
+      state.x = dragStart.sx + dx;
+      state.y = dragStart.sy + dy;
+      clampPosition();
       const anchor = shadow.querySelector('.txbd-anchor');
       if (anchor) {
-        anchor.style.left = `${state.x}px`;
+        if (state.x > window.innerWidth / 2) {
+          anchor.style.left = 'auto';
+          anchor.style.right = `${Math.max(12, window.innerWidth - state.x - 240)}px`;
+          anchor.className = 'txbd-anchor align-right';
+        } else {
+          anchor.style.right = 'auto';
+          anchor.style.left = `${state.x}px`;
+          anchor.className = 'txbd-anchor align-left';
+        }
         anchor.style.top = `${state.y}px`;
       }
     });
@@ -319,8 +346,14 @@
     if (state.hidden) return;
 
     const anchor = document.createElement('div');
-    anchor.className = 'txbd-anchor';
-    anchor.style.left = `${state.x}px`;
+    const isRightSide = state.x > window.innerWidth / 2;
+    anchor.className = `txbd-anchor ${isRightSide ? 'align-right' : 'align-left'}`;
+
+    if (isRightSide) {
+      anchor.style.right = `${Math.max(12, window.innerWidth - state.x - 240)}px`;
+    } else {
+      anchor.style.left = `${state.x}px`;
+    }
     anchor.style.top = `${state.y}px`;
 
     const launcher = document.createElement('div');

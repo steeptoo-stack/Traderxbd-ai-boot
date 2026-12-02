@@ -2,7 +2,12 @@ node_modules/
 build/
 dist/
 coverage/
+drizzle/
 .DS_Store
 *.log
+*.pem
+*service-account*.json
+*firebase-adminsdk*.json
+server.js
 .env*
 !.env.example

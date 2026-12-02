@@ -11,7 +11,13 @@ import {
   Settings,
   ShieldCheck,
 } from 'lucide-react';
-import { auth, googleAuthProvider } from './lib/firebase';
+import {
+  auth,
+  firebaseProjectId,
+  formatFirebaseAuthError,
+  googleAuthProvider,
+  type FormattedAuthError,
+} from './lib/firebase';
 import { AccuracyPerformanceView } from './components/AccuracyPerformanceView';
 import { ExtensionView } from './components/ExtensionView';
 import { LiveScannerCard } from './components/LiveScannerCard';
@@ -63,7 +69,9 @@ const DEFAULT_SETTINGS: BotSettings = {
 export default function App() {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<FormattedAuthError | null>(null);
+  const [signingIn, setSigningIn] = useState(false);
+  const [downloadingExtension, setDownloadingExtension] = useState(false);
 
   const [activeSection, setActiveSection] = useState<NavSection>('overview');
   const [signals, setSignals] = useState<TradingSignal[]>([]);
@@ -72,6 +80,8 @@ export default function App() {
   const [settings, setSettings] = useState<BotSettings>(DEFAULT_SETTINGS);
   const [extensionToken, setExtensionToken] = useState('');
   const [extensionStatus, setExtensionStatus] = useState<ExtensionStatus | null>(null);
+  const [extensionBridgeDetected, setExtensionBridgeDetected] = useState(false);
+  const [extensionBridgePaired, setExtensionBridgePaired] = useState(false);
   const [wsConnected, setWsConnected] = useState(false);
 
   const [loadingData, setLoadingData] = useState(false);
@@ -224,19 +234,117 @@ export default function App() {
     };
   }, [firebaseUser, authedFetch]);
 
+  // Website <-> Chrome Extension messaging bridge
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== window || event.origin !== window.location.origin) return;
+      const msg = event.data;
+      if (!msg || msg.source !== 'traderxbd-extension') return;
+      if (msg.type === 'TRADERXBD_PONG_EXTENSION') {
+        setExtensionBridgeDetected(true);
+        setExtensionBridgePaired(Boolean(msg.paired));
+      }
+    };
+    window.addEventListener('message', onMessage);
+    window.postMessage(
+      { source: 'traderxbd-web', type: 'TRADERXBD_PING_EXTENSION' },
+      window.location.origin
+    );
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+
   const handleGoogleSignIn = async () => {
+    if (signingIn) return;
+    setSigningIn(true);
     setAuthError(null);
     try {
       await signInWithPopup(auth, googleAuthProvider);
     } catch (err: unknown) {
-      setAuthError(
-        err instanceof Error ? err.message : 'Google Sign-In failed.'
-      );
+      setAuthError(formatFirebaseAuthError(err));
+    } finally {
+      setSigningIn(false);
     }
   };
 
   const handleSignOut = async () => {
     await signOut(auth);
+  };
+
+  const handleDownloadExtension = async () => {
+    if (downloadingExtension) return;
+    setDownloadingExtension(true);
+    setBannerError(null);
+    try {
+      const res = await fetch('/api/extension/download', { cache: 'no-store' });
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson.error || `Extension download failed (${res.status})`);
+      }
+      const blob = await res.blob();
+      if (blob.size < 100) {
+        throw new Error('Downloaded extension archive appears empty.');
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'traderxbd-ai-bot-extension.zip';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : 'Unable to download extension ZIP.';
+      if (firebaseUser) {
+        setBannerError(msg);
+      } else {
+        setAuthError({ code: 'download/error', message: msg });
+      }
+    } finally {
+      setDownloadingExtension(false);
+    }
+  };
+
+  const handlePairExtension = async () => {
+    if (!extensionBridgeDetected) {
+      throw new Error('Chrome Extension bridge not detected on this tab.');
+    }
+    if (!extensionToken) {
+      throw new Error('Extension Sync Key is not loaded yet.');
+    }
+    await new Promise<void>((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        window.removeEventListener('message', handleReply);
+        reject(new Error('Extension pairing timed out. Reload the extension and refresh this page.'));
+      }, 6000);
+
+      function handleReply(event: MessageEvent) {
+        if (event.source !== window || event.origin !== window.location.origin) return;
+        const msg = event.data;
+        if (msg?.source === 'traderxbd-extension' && msg?.type === 'TRADERXBD_PAIR_RESULT') {
+          clearTimeout(timeout);
+          window.removeEventListener('message', handleReply);
+          if (msg.ok) {
+            setExtensionBridgePaired(true);
+            resolve();
+          } else {
+            reject(new Error(msg.error || 'Extension pairing rejected.'));
+          }
+        }
+      }
+
+      window.addEventListener('message', handleReply);
+      window.postMessage(
+        {
+          source: 'traderxbd-web',
+          type: 'TRADERXBD_PAIR_EXTENSION',
+          backendUrl: window.location.origin,
+          extensionKey: extensionToken,
+          botEnabled: settings.botEnabled,
+        },
+        window.location.origin
+      );
+    });
   };
 
   const handleAnalyzeImage = useCallback(
@@ -324,7 +432,17 @@ export default function App() {
       method: 'PATCH',
       body: JSON.stringify(updates),
     });
-    if (data.settings) setSettings(data.settings);
+    if (data.settings) {
+      setSettings(data.settings);
+      window.postMessage(
+        {
+          source: 'traderxbd-web',
+          type: 'TRADERXBD_SYNC_BOT_STATE',
+          botEnabled: data.settings.botEnabled,
+        },
+        window.location.origin
+      );
+    }
   };
 
   const handleRegenerateKey = async () => {
@@ -361,10 +479,11 @@ export default function App() {
           </nav>
           <button
             type="button"
+            disabled={signingIn}
             onClick={handleGoogleSignIn}
-            className="rounded-lg bg-gradient-to-r from-sky-500 to-violet-600 px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-95 whitespace-nowrap shrink-0"
+            className="rounded-lg bg-gradient-to-r from-sky-500 to-violet-600 px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-60 whitespace-nowrap shrink-0"
           >
-            Sign In with Google
+            {signingIn ? 'Signing In...' : 'Sign In with Google'}
           </button>
         </header>
 
@@ -384,22 +503,51 @@ export default function App() {
               <div className="flex flex-wrap items-center gap-4">
                 <button
                   type="button"
+                  disabled={signingIn}
                   onClick={handleGoogleSignIn}
-                  className="rounded-xl bg-gradient-to-r from-sky-500 to-violet-600 px-6 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-95 whitespace-nowrap"
+                  className="rounded-xl bg-gradient-to-r from-sky-500 to-violet-600 px-6 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-60 whitespace-nowrap"
                 >
-                  Launch AI Terminal with Google
+                  {signingIn ? 'Connecting to Google...' : 'Launch AI Terminal with Google'}
                 </button>
-                <a
-                  href="/api/extension/download"
-                  download="traderxbd-ai-bot-extension.zip"
-                  className="rounded-xl border border-slate-700 bg-[#0B1120] px-5 py-3 text-sm font-semibold text-slate-200 transition-colors hover:border-sky-500/40 whitespace-nowrap"
+                <button
+                  type="button"
+                  disabled={downloadingExtension}
+                  onClick={handleDownloadExtension}
+                  className="rounded-xl border border-slate-700 bg-[#0B1120] px-5 py-3 text-sm font-semibold text-slate-200 transition-colors hover:border-sky-500/40 disabled:opacity-60 whitespace-nowrap"
                 >
-                  Download Chrome Extension
-                </a>
+                  {downloadingExtension ? 'Packaging ZIP...' : 'Download Chrome Extension'}
+                </button>
               </div>
 
+              <p className="text-xs text-slate-500">
+                Desktop Chrome / Brave / Edge required for the extension. Standard Android Chrome does not support desktop extensions; mobile users can sign in and scan chart screenshots directly in the Web Terminal.
+              </p>
+
               {authError && (
-                <p className="text-xs font-medium text-rose-400">{authError}</p>
+                <div className="space-y-2 rounded-xl border border-rose-500/35 bg-rose-500/10 p-4 text-xs text-rose-200">
+                  <p className="font-semibold text-rose-300">{authError.message}</p>
+                  {authError.unauthorizedDomain && (
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          navigator.clipboard.writeText(authError.unauthorizedDomain!)
+                        }
+                        className="rounded-md border border-rose-400/30 bg-rose-500/15 px-2.5 py-1 font-mono text-[11px] text-rose-200 hover:bg-rose-500/25"
+                      >
+                        Copy Domain: {authError.unauthorizedDomain}
+                      </button>
+                      <a
+                        href={`https://console.firebase.google.com/project/${firebaseProjectId}/authentication/settings`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-sky-300 hover:border-sky-500/40"
+                      >
+                        Open Firebase Authorized Domains
+                      </a>
+                    </div>
+                  )}
+                </div>
               )}
 
               <div className="flex items-center gap-2 pt-2 text-xs text-slate-500">
@@ -707,7 +855,12 @@ export default function App() {
             <ExtensionView
               extensionToken={extensionToken}
               extensionStatus={extensionStatus}
+              extensionBridgeDetected={extensionBridgeDetected}
+              extensionBridgePaired={extensionBridgePaired}
               onRegenerateKey={handleRegenerateKey}
+              onPairExtension={handlePairExtension}
+              onDownloadExtension={handleDownloadExtension}
+              downloadingExtension={downloadingExtension}
             />
           )}
 

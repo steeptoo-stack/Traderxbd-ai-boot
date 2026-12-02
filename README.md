@@ -22,26 +22,28 @@ TraderXBD AI BOT is an intelligent, current-chart-only trading analysis assistan
 - `src/services/chartAnalyzer.ts` — `@google/genai` multimodal chart vision engine, 20-strategy evaluator, and strict trade filter
 - `src/db/` — PostgreSQL Drizzle ORM schema (`schema.ts`), lazy connection pool (`index.ts`), and repositories (`users.ts`, `signals.ts`)
 - `src/components/` — React + TypeScript + Tailwind CSS terminal UI (`CandlestickChart`, `SignalDetailPanel`, `LiveScannerCard`, `StrategyEngineView`, `TradingHistoryTable`, `AccuracyPerformanceView`, `ExtensionView`, `SettingsView`)
-- `extension/` — Chrome Manifest V3 extension (`manifest.json`, `background.js`, `content.js`, `popup.html`, `popup.js`, `logo.jpg`)
+- `extension/` — Chrome Manifest V3 extension (`manifest.json`, `background.js`, `content.js`, `dashboard-bridge.js`, `popup.html`, `popup.js`, `logo.jpg`, `icon16.png`, `icon48.png`, `icon128.png`)
 - `vercel.json` / `render.yaml` — Deployment configurations for Vercel and Render
 
 ---
 
-## Chrome Extension Installation (Load Unpacked)
+## Chrome Extension Installation (Desktop Load Unpacked)
+
+> **Platform Compatibility Note:** Standard **Android Chrome** and iOS mobile browsers do **not** support desktop Chrome Extensions (`chrome://extensions` / Load Unpacked). The floating Chrome Extension requires a desktop Chromium browser (Google Chrome, Brave, Microsoft Edge, or Opera on Windows, macOS, or Linux). Mobile users can use the TraderXBD Web Terminal directly in their browser to analyze uploaded or pasted chart screenshots.
 
 1. Sign in to the TraderXBD web dashboard and open **Chrome Extension**.
-2. Click **Download Extension (.zip)** and extract it (or point directly to the `extension/` directory in this repository).
-3. Open `chrome://extensions` in Google Chrome and enable **Developer mode**.
-4. Click **Load unpacked** and select the extracted `extension` folder.
-5. Click the **TraderXBD – AI BOT** icon in your Chrome toolbar, paste your **Dashboard Backend URL** and your personal **Extension Sync Key**, and click **Save Connection**.
-6. Open your Quotex trading chart. Drag the glowing TraderXBD logo anywhere on screen and click it to scan the open chart.
+2. Click **Download Extension (.zip)** and extract all files into a dedicated folder on your computer (or select the `extension/` folder directly from this repository).
+3. Open desktop Chrome and navigate to `chrome://extensions`, then enable **Developer mode**.
+4. Click **Load unpacked** and select the extracted folder containing `manifest.json`.
+5. Refresh your TraderXBD Web Dashboard tab and click **One-Click Pair Extension** (or open the extension popup from the Chrome toolbar, verify your Backend URL and Extension Sync Key, and click **Save & Verify**).
+6. Open your live Quotex trading chart. Drag the glowing TraderXBD logo anywhere on screen and click it (or click **Scan Active Quotex Tab** in the popup) to analyze the open chart.
 
 ---
 
 ## Deployment Guide
 
 ### 1. GitHub
-Push the repository to GitHub (`.env` and `node_modules` are excluded via `.gitignore`).
+Push the repository to GitHub (`.env*`, `node_modules/`, `dist/`, and private key files are excluded via `.gitignore`).
 
 ### 2. PostgreSQL Database
 Provision a PostgreSQL instance (Cloud SQL, Render PostgreSQL, or Supabase/Neon) and configure `SQL_HOST`, `SQL_USER`, `SQL_PASSWORD`, `SQL_DB_NAME`, `SQL_ADMIN_USER`, and `SQL_ADMIN_PASSWORD`. Push the Drizzle schema:
@@ -49,13 +51,16 @@ Provision a PostgreSQL instance (Cloud SQL, Render PostgreSQL, or Supabase/Neon)
 npx drizzle-kit push --config=src/db/drizzle.config.ts
 ```
 
-### 3. Backend on Render
+### 3. Firebase Authorized Domains
+When deploying to Vercel, Render, or a custom domain (or running locally on `localhost`), open **Firebase Console → Authentication → Settings → Authorized domains** and add your deployment hostname (e.g., `your-app.vercel.app`, `localhost`) so Google Sign-In (`signInWithPopup`) succeeds without `auth/unauthorized-domain`.
+
+### 4. Backend on Render
 Use `render.yaml` or create a Render Web Service:
 - **Build Command**: `npm install && npm run build`
 - **Start Command**: `NODE_ENV=production node server.ts`
-- **Environment Variables**: `GEMINI_API_KEY`, `SQL_HOST`, `SQL_USER`, `SQL_PASSWORD`, `SQL_DB_NAME`, `APP_URL`
+- **Environment Variables**: `GEMINI_API_KEY`, `SQL_HOST`, `SQL_USER`, `SQL_PASSWORD`, `SQL_DB_NAME`, `APP_URL`, `FRONTEND_URL`
 
-### 4. Frontend on Vercel
+### 5. Frontend on Vercel
 Update the backend destination URL in `vercel.json` to your Render service URL and deploy the repository on Vercel (`npm run build`, output directory `dist`).
 
 ---
@@ -63,7 +68,7 @@ Update the backend destination URL in `vercel.json` to your Render service URL a
 ## Security & Responsible Use
 
 - Never collects Quotex login credentials, passwords, or payment details.
-- Never bypasses browser permissions (`activeTab` screen capture runs only on explicit user click).
+- Never bypasses browser permissions (`activeTab` / explicit user click screen capture only).
 - Never clicks Quotex trade buttons or executes financial trades automatically.
-- All Gemini API keys remain strictly on the backend (`process.env.GEMINI_API_KEY`).
+- All Gemini API keys and database credentials remain strictly on the backend (`process.env`).
 - Signals are analytical estimates only and never guarantee future candle direction.

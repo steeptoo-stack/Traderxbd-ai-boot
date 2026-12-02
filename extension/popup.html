@@ -4,22 +4,24 @@
     <meta charset="UTF-8" />
     <title>TraderXBD – AI BOT</title>
     <style>
+      * { box-sizing: border-box; }
       body {
-        width: 320px;
+        width: 340px;
         margin: 0;
         padding: 16px;
         background: #060913;
         color: #f1f5f9;
         font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
       }
-      .header { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
-      .logo { width: 36px; height: 36px; border-radius: 9px; object-fit: cover; border: 1px solid rgba(56,189,248,0.4); }
-      .title { font-size: 15px; font-weight: 700; }
+      .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+      .brand { display: flex; align-items: center; gap: 10px; }
+      .logo { width: 36px; height: 36px; border-radius: 9px; object-fit: cover; border: 1px solid rgba(56,189,248,0.45); }
+      .title { font-size: 15px; font-weight: 700; color: #f8fafc; }
       .sub { font-size: 11px; color: #38bdf8; font-weight: 600; }
+      .badge { font-size: 10px; font-weight: 600; color: #94a3b8; }
       label { display: block; font-size: 11px; color: #94a3b8; margin-bottom: 4px; margin-top: 10px; }
       input {
         width: 100%;
-        box-sizing: border-box;
         padding: 8px 10px;
         border-radius: 8px;
         border: 1px solid rgba(148, 163, 184, 0.25);
@@ -27,54 +29,76 @@
         color: #f8fafc;
         font-size: 12px;
       }
-      .row { display: flex; gap: 8px; margin-top: 12px; }
+      input:focus { outline: none; border-color: #38bdf8; }
+      .row { display: flex; gap: 8px; margin-top: 10px; }
       button {
         flex: 1;
         padding: 9px 10px;
         border-radius: 8px;
-        border: 1px solid rgba(148, 163, 184, 0.2);
-        background: #1e293b;
+        border: 1px solid rgba(148, 163, 184, 0.22);
+        background: #111a2e;
         color: #f8fafc;
         font-size: 12px;
         font-weight: 600;
         cursor: pointer;
       }
+      button:hover { border-color: rgba(56, 189, 248, 0.5); }
+      button:disabled { opacity: 0.6; cursor: wait; }
       .primary {
         background: linear-gradient(90deg, #3b82f6, #8b5cf6);
         border: none;
       }
-      .status { font-size: 11px; color: #34d399; margin-top: 8px; min-height: 16px; }
+      .scan-btn {
+        background: linear-gradient(90deg, #0ea5e9, #6366f1);
+        border: none;
+      }
+      .status { font-size: 11px; margin-top: 10px; min-height: 16px; line-height: 1.4; }
+      .status.ok { color: #34d399; }
+      .status.err { color: #f87171; }
+      .status.info { color: #38bdf8; }
+      .divider { border-top: 1px solid rgba(148, 163, 184, 0.14); margin: 12px 0; }
+      .note { font-size: 10px; color: #64748b; line-height: 1.45; margin-top: 10px; }
     </style>
   </head>
   <body>
     <div class="header">
-      <img class="logo" src="logo.jpg" alt="TraderXBD" />
-      <div>
-        <div class="title">TraderXBD</div>
-        <div class="sub">AI BOT · Extension Control</div>
+      <div class="brand">
+        <img class="logo" src="logo.jpg" alt="TraderXBD" />
+        <div>
+          <div class="title">TraderXBD</div>
+          <div class="sub">AI BOT · Extension Control</div>
+        </div>
       </div>
+      <span id="connBadge" class="badge">Not Verified</span>
     </div>
 
     <label for="backendUrl">Dashboard Backend URL</label>
     <input id="backendUrl" type="url" placeholder="https://your-traderxbd-app.run.app" />
 
-    <label for="extensionKey">Extension Sync Key (from Dashboard Settings)</label>
+    <label for="extensionKey">Extension Sync Key (from Dashboard)</label>
     <input id="extensionKey" type="password" placeholder="txbd_..." />
 
     <div class="row">
-      <button id="saveBtn" class="primary">Save Connection</button>
-    </div>
-
-    <div class="row">
+      <button id="saveBtn" class="primary">Save & Verify</button>
       <button id="togglePowerBtn">Bot: ON</button>
-      <button id="showWidgetBtn">Show Floating Logo</button>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="row">
+      <button id="scanActiveBtn" class="scan-btn">Scan Active Quotex Tab</button>
     </div>
 
     <div class="row">
-      <button id="openDashboardBtn">Open Web Dashboard</button>
+      <button id="showWidgetBtn">Show Floating Logo</button>
+      <button id="openDashboardBtn">Open Dashboard</button>
     </div>
 
-    <div id="statusMsg" class="status"></div>
+    <div id="statusMsg" class="status info"></div>
+
+    <div class="note">
+      Desktop Chromium browsers only (Chrome, Brave, Edge). Standard Android Chrome does not support desktop extensions.
+    </div>
 
     <script src="popup.js"></script>
   </body>
