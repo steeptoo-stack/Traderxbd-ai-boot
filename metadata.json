@@ -1,0 +1,6 @@
+{
+  "name": "TraderXBD – AI BOT",
+  "description": "Advanced Quotex Chart Analysis & Trading Signal System with Floating Chrome Extension, 20-Strategy Confluence Engine, and PostgreSQL Performance Tracking.",
+  "requestFramePermissions": ["display-capture"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

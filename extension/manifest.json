@@ -1,0 +1,48 @@
+{
+  "manifest_version": 3,
+  "name": "TraderXBD – AI BOT",
+  "version": "1.0.0",
+  "description": "Floating AI trading assistant that automatically detects and analyzes your currently open Quotex chart.",
+  "permissions": [
+    "activeTab",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://*.qxbroker.com/*",
+    "https://*.quotex.io/*",
+    "https://*.quotex.com/*",
+    "https://*.quotex.market/*",
+    "https://*/*",
+    "http://localhost:3000/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "TraderXBD – AI BOT"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.qxbroker.com/*",
+        "https://*.quotex.io/*",
+        "https://*.quotex.com/*",
+        "https://*.quotex.market/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["logo.jpg"],
+      "matches": [
+        "https://*.qxbroker.com/*",
+        "https://*.quotex.io/*",
+        "https://*.quotex.com/*",
+        "https://*.quotex.market/*"
+      ]
+    }
+  ]
+}
