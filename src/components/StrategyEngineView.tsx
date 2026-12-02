@@ -1,4 +1,5 @@
 import type { StrategyEvaluation, StrategyStat } from '../types/trading';
+import { useCms } from '../context/CmsContext';
 
 const ALL_20_STRATEGIES = [
   'Support and Resistance',
@@ -34,6 +35,7 @@ export function StrategyEngineView({
   strategyPerformance,
   selectedStrategy,
 }: StrategyEngineViewProps) {
+  const { t } = useCms();
   const breakdownMap = new Map<string, StrategyEvaluation>();
   for (const item of activeBreakdown || []) {
     breakdownMap.set(item.name.toLowerCase(), item);
@@ -49,15 +51,15 @@ export function StrategyEngineView({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 className="font-display text-xl font-bold text-slate-100">
-            20-Strategy Quantitative Confluence Engine
+            {t('strategies.heading')}
           </h2>
           <p className="mt-1 text-sm text-slate-400">
-            Independent evaluation across price action, candle patterns, market structure, and oscillators. Conflicting strategies trigger the Strict WAIT Filter.
+            {t('strategies.description')}
           </p>
         </div>
         {selectedStrategy && (
           <div className="text-xs text-slate-400">
-            Best Active Match:{' '}
+            {t('strategies.bestMatchPrefix')}{' '}
             <span className="font-semibold text-sky-400">{selectedStrategy}</span>
           </div>
         )}
@@ -99,7 +101,7 @@ export function StrategyEngineView({
                     {String(idx + 1).padStart(2, '0')}
                   </span>
                   <span className={`text-xs font-semibold ${sigColor}`}>
-                    {active ? active.signal : 'STANDBY'}
+                    {active ? active.signal : t('strategies.standbyLabel')}
                   </span>
                 </div>
 
@@ -108,15 +110,13 @@ export function StrategyEngineView({
                 </h3>
 
                 <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
-                  {active
-                    ? active.notes
-                    : 'Scan an open Quotex chart to evaluate this strategy against visible price action.'}
+                  {active ? active.notes : t('strategies.emptyNote')}
                 </p>
               </div>
 
               <div className="mt-4 space-y-2 border-t border-slate-800/70 pt-3">
                 <div className="flex items-center justify-between text-[11px] text-slate-400">
-                  <span>Signal Strength</span>
+                  <span>{t('strategies.strengthLabel')}</span>
                   <span className="font-mono text-slate-200">
                     {active ? `${active.strength}/10` : '—'}
                   </span>
@@ -130,7 +130,7 @@ export function StrategyEngineView({
                   />
                 </div>
                 <div className="flex items-center justify-between text-[11px] text-slate-500">
-                  <span>Verified Record</span>
+                  <span>{t('strategies.verifiedRecordLabel')}</span>
                   <span className="font-mono">
                     {stat && stat.verified > 0
                       ? `${stat.correct}/${stat.verified} (${stat.accuracy}%)`

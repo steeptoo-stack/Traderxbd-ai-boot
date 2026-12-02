@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { CandlePoint, ChartVisualMeta } from '../types/trading';
+import { useCms } from '../context/CmsContext';
 
 interface CandlestickChartProps {
   chartMeta: ChartVisualMeta | null;
@@ -16,6 +17,7 @@ export function CandlestickChart({
   timeframe,
   recommendation,
 }: CandlestickChartProps) {
+  const { t } = useCms();
   const [hovered, setHovered] = useState<CandlePoint | null>(null);
 
   const candles = chartMeta?.candles ?? [];
@@ -24,10 +26,10 @@ export function CandlestickChart({
       <div className="flex h-64 items-center justify-center rounded-xl border border-slate-800/80 bg-[#070B16] p-6 text-center">
         <div>
           <p className="text-sm font-medium text-slate-300">
-            Visual Candle Structure Unavailable
+            {t('chart.unavailableTitle')}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Capture or upload a clear Quotex candlestick chart to render extracted price levels and candle geometry.
+            {t('chart.unavailableDesc')}
           </p>
         </div>
       </div>
@@ -82,7 +84,7 @@ export function CandlestickChart({
           <span aria-hidden="true">·</span>
           <span className="font-mono">{timeframe}</span>
           <span aria-hidden="true">·</span>
-          <span>Extracted Visible Structure</span>
+          <span>{t('chart.extractedLabel')}</span>
         </div>
 
         <div className="flex items-center gap-4 font-mono text-[11px] text-slate-400">
@@ -93,11 +95,11 @@ export function CandlestickChart({
               <span>L: {formatPrice(hovered.low)}</span>
               <span>C: {formatPrice(hovered.close)}</span>
               {hovered.isForming && (
-                <span className="text-sky-400">Forming Candle</span>
+                <span className="text-sky-400">{t('chart.formingBadge')}</span>
               )}
             </>
           ) : (
-            <span>Hover candles for extracted OHLC</span>
+            <span>{t('chart.hoverPrompt')}</span>
           )}
         </div>
       </div>

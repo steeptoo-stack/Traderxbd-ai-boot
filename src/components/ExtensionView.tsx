@@ -9,6 +9,8 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import type { ExtensionStatus } from '../types/trading';
+import { useCms } from '../context/CmsContext';
+import { CmsBlocksBanner } from './CmsBlocksBanner';
 
 interface ExtensionViewProps {
   extensionToken: string;
@@ -31,6 +33,7 @@ export function ExtensionView({
   onDownloadExtension,
   downloadingExtension,
 }: ExtensionViewProps) {
+  const { t } = useCms();
   const [copiedKey, setCopiedKey] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
@@ -67,7 +70,7 @@ export function ExtensionView({
     setPairError(null);
     try {
       await onPairExtension();
-      setPairFeedback('Extension paired directly with your TraderXBD account.');
+      setPairFeedback(t('notif.extPaired'));
     } catch (err: unknown) {
       setPairError(
         err instanceof Error ? err.message : 'Unable to pair extension.'
@@ -82,10 +85,10 @@ export function ExtensionView({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 className="font-display text-xl font-bold text-slate-100">
-            Manifest V3 Floating Chrome Extension
+            {t('ext.heading')}
           </h2>
           <p className="mt-1 max-w-2xl text-sm text-slate-400">
-            Install the TraderXBD AI BOT floating assistant directly onto your Quotex trading tabs. Click the draggable glowing logo anytime to capture and analyze the currently open chart.
+            {t('ext.description')}
           </p>
         </div>
 
@@ -99,10 +102,10 @@ export function ExtensionView({
             >
               <Link2 className="h-4 w-4" />
               {pairing
-                ? 'Pairing...'
+                ? t('ext.pairingBtn')
                 : extensionBridgePaired
-                  ? 'Re-Sync Extension'
-                  : 'One-Click Pair Extension'}
+                  ? t('ext.resyncBtn')
+                  : t('ext.pairBtn')}
             </button>
           )}
 
@@ -114,11 +117,13 @@ export function ExtensionView({
           >
             <Download className="h-4 w-4" />
             {downloadingExtension
-              ? 'Packaging ZIP...'
-              : 'Download Extension (.zip)'}
+              ? t('ext.downloadingBtn')
+              : t('ext.downloadBtn')}
           </button>
         </div>
       </div>
+
+      <CmsBlocksBanner page="Chrome Extension" />
 
       {pairFeedback && (
         <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3 text-xs font-medium text-emerald-300">
@@ -135,8 +140,8 @@ export function ExtensionView({
       <div className="flex items-start gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4">
         <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
         <div className="text-xs leading-relaxed text-amber-100/90">
-          <strong className="text-amber-300">Desktop Browser Requirement:</strong>{' '}
-          This Manifest V3 Chrome Extension requires a desktop Chromium browser (Google Chrome, Brave, Microsoft Edge, or Opera on Windows, macOS, or Linux). Standard <strong>Android Chrome</strong> and iOS mobile browsers do not support desktop Chrome Extensions or Load Unpacked installation. On mobile devices, use the TraderXBD Web Terminal directly in your browser to upload or paste chart screenshots.
+          <strong className="text-amber-300">{t('ext.desktopReqTitle')}</strong>{' '}
+          {t('ext.desktopReqBody')}
         </div>
       </div>
 
@@ -145,7 +150,7 @@ export function ExtensionView({
         <div className="space-y-4 rounded-xl border border-slate-800/90 bg-[#0B1120] p-5">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold text-slate-100">
-              Extension Connection Credentials
+              {t('ext.credTitle')}
             </h3>
             <span
               className={`text-xs font-semibold ${
@@ -157,16 +162,16 @@ export function ExtensionView({
               }`}
             >
               {extensionBridgePaired
-                ? 'Extension Paired'
+                ? t('ext.statusPaired')
                 : extensionBridgeDetected
-                  ? 'Extension Detected'
-                  : 'Extension Not Detected in Browser'}
+                  ? t('ext.statusDetected')
+                  : t('ext.statusNotDetected')}
             </span>
           </div>
 
           <div>
             <label className="block text-xs text-slate-400">
-              1. Backend URL (pre-configured in downloaded ZIP, or paste into Popup)
+              {t('ext.backendUrlLabel')}
             </label>
             <div className="mt-1.5 flex items-center gap-2">
               <input
@@ -184,14 +189,14 @@ export function ExtensionView({
                 ) : (
                   <Copy className="h-3.5 w-3.5" />
                 )}
-                {copiedUrl ? 'Copied' : 'Copy'}
+                {copiedUrl ? t('ext.copiedBtn') : t('ext.copyBtn')}
               </button>
             </div>
           </div>
 
           <div>
             <label className="block text-xs text-slate-400">
-              2. Personal Extension Sync Key
+              {t('ext.syncKeyLabel')}
             </label>
             <div className="mt-1.5 flex items-center gap-2">
               <input
@@ -209,7 +214,7 @@ export function ExtensionView({
                 ) : (
                   <Copy className="h-3.5 w-3.5" />
                 )}
-                {copiedKey ? 'Copied' : 'Copy'}
+                {copiedKey ? t('ext.copiedBtn') : t('ext.copyBtn')}
               </button>
               <button
                 type="button"
@@ -221,14 +226,14 @@ export function ExtensionView({
                 <RefreshCw
                   className={`h-3.5 w-3.5 ${regenerating ? 'animate-spin' : ''}`}
                 />
-                Rotate
+                {t('ext.rotateBtn')}
               </button>
             </div>
           </div>
 
           <div className="rounded-lg border border-slate-800 bg-[#060913] p-4">
             <div className="text-xs font-semibold text-slate-200">
-              Floating Extension Telemetry
+              {t('ext.telemetryTitle')}
             </div>
             {extensionStatus ? (
               <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-slate-400">
@@ -259,7 +264,7 @@ export function ExtensionView({
               </div>
             ) : (
               <p className="mt-1.5 text-xs text-slate-500">
-                Awaiting first chart scan from your installed Chrome Extension. Once clicked on Quotex, live detections sync here automatically via WebSocket.
+                {t('ext.telemetryEmpty')}
               </p>
             )}
           </div>
@@ -268,42 +273,30 @@ export function ExtensionView({
         {/* Installation & Security */}
         <div className="space-y-4 rounded-xl border border-slate-800/90 bg-[#0B1120] p-5">
           <h3 className="text-sm font-semibold text-slate-100">
-            Desktop Chrome Load Unpacked Installation Guide
+            {t('ext.guideTitle')}
           </h3>
           <ol className="space-y-2.5 text-xs leading-relaxed text-slate-300">
             <li>
-              <span className="font-semibold text-sky-400">01.</span> Click{' '}
-              <strong>Download Extension (.zip)</strong> above and extract all files into a dedicated folder on your desktop computer.
+              <span className="font-semibold text-sky-400">01.</span> {t('ext.guideStep1')}
             </li>
             <li>
-              <span className="font-semibold text-sky-400">02.</span> Open desktop Chrome and navigate to{' '}
-              <code className="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-slate-200">
-                chrome://extensions
-              </code>
-              .
+              <span className="font-semibold text-sky-400">02.</span> {t('ext.guideStep2')}
             </li>
             <li>
-              <span className="font-semibold text-sky-400">03.</span> Enable{' '}
-              <strong>Developer mode</strong> in the top-right corner, click{' '}
-              <strong>Load unpacked</strong>, and select the extracted folder containing{' '}
-              <code className="rounded bg-slate-900 px-1 py-0.5 font-mono text-slate-200">
-                manifest.json
-              </code>
-              .
+              <span className="font-semibold text-sky-400">03.</span> {t('ext.guideStep3')}
             </li>
             <li>
-              <span className="font-semibold text-sky-400">04.</span> Click{' '}
-              <strong>One-Click Pair Extension</strong> on this page (or open the extension popup, paste your Extension Sync Key, and click <strong>Save & Verify</strong>).
+              <span className="font-semibold text-sky-400">04.</span> {t('ext.guideStep4')}
             </li>
             <li>
-              <span className="font-semibold text-sky-400">05.</span> Open your live Quotex trading chart. Drag the glowing TraderXBD logo anywhere on screen and click it (or click <strong>Scan Active Quotex Tab</strong> in the popup) to analyze the current chart.
+              <span className="font-semibold text-sky-400">05.</span> {t('ext.guideStep5')}
             </li>
           </ol>
 
           <div className="flex items-start gap-2.5 rounded-lg border border-emerald-500/25 bg-emerald-500/5 p-3.5">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
             <div className="text-xs leading-relaxed text-emerald-100/90">
-              <strong>Security Safeguard:</strong> The extension never collects Quotex login credentials, passwords, or payment details, never bypasses browser permissions, and never auto-clicks trade buttons. Screen capture runs only when you explicitly click the floating logo or popup scan button.
+              <strong>{t('ext.safeguardTitle')}</strong> {t('ext.safeguardBody')}
             </div>
           </div>
         </div>

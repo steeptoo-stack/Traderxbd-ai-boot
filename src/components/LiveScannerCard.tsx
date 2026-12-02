@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Monitor, Power, Sparkles, Upload } from 'lucide-react';
 import type { BotSettings, ExtensionStatus } from '../types/trading';
+import { useCms } from '../context/CmsContext';
 
 interface LiveScannerCardProps {
   settings: BotSettings;
@@ -21,6 +22,7 @@ export function LiveScannerCard({
   onAnalyzeImage,
   onToggleBot,
 }: LiveScannerCardProps) {
+  const { t } = useCms();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [captureError, setCaptureError] = useState<string | null>(null);
   const [logoFailed, setLogoFailed] = useState(false);
@@ -56,13 +58,11 @@ export function LiveScannerCard({
   const handleCaptureOpenTab = async () => {
     setCaptureError(null);
     if (!settings.botEnabled) {
-      setCaptureError('Turn TraderXBD AI BOT ON before scanning a chart.');
+      setCaptureError(t('notif.botPausedError'));
       return;
     }
     if (!navigator.mediaDevices?.getDisplayMedia) {
-      setCaptureError(
-        'Screen capture is not supported in this browser context. Use the Chrome Extension or upload/paste a fresh chart screenshot.'
-      );
+      setCaptureError(t('notif.captureUnsupported'));
       return;
     }
 
@@ -145,26 +145,28 @@ export function LiveScannerCard({
 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
-            <span className="font-semibold text-sky-400">Automatic Chart Detection</span>
+            <span className="font-semibold text-sky-400">{t('scanner.tag1')}</span>
             <span aria-hidden="true">·</span>
-            <span>No Manual Market Selector</span>
+            <span>{t('scanner.tag2')}</span>
             <span aria-hidden="true">·</span>
-            <span>{settings.otcDedicatedMode ? 'OTC Mode Active' : 'Standard Mode'}</span>
+            <span>{settings.otcDedicatedMode ? t('scanner.otcActive') : t('scanner.standardMode')}</span>
           </div>
 
           <h2 className="mt-1.5 font-display text-2xl font-bold tracking-tight text-slate-50">
-            Analyze Your Currently Open Quotex Chart
+            {t('scanner.heading')}
           </h2>
 
           <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-slate-400">
-            Click the glowing AI BOT emblem or capture your open Quotex browser tab. TraderXBD automatically identifies the active asset, OTC status, timeframe, closed candles, and live forming candle before filtering across 20 strategies.
+            {t('scanner.description')}
           </p>
 
           {extensionStatus && (
             <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-400">
-              <span className="text-emerald-400">Extension Synced</span>
+              <span className="text-emerald-400">{t('scanner.extSynced')}</span>
               <span aria-hidden="true">·</span>
-              <span>Last Chart: {extensionStatus.lastAsset || 'Detected'}</span>
+              <span>
+                {t('scanner.lastChartPrefix')} {extensionStatus.lastAsset || 'Detected'}
+              </span>
               <span aria-hidden="true">·</span>
               <span>{extensionStatus.lastMarketType || 'AUTO'}</span>
               <span aria-hidden="true">·</span>
@@ -186,7 +188,7 @@ export function LiveScannerCard({
           className="flex w-full items-center justify-center gap-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-violet-600 px-5 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap"
         >
           <Monitor className="h-4 w-4" />
-          {analyzing ? 'Scanning Visible Chart & 20 Strategies...' : 'Capture Open Quotex Tab'}
+          {analyzing ? t('scanner.capturingBtn') : t('scanner.captureBtn')}
         </button>
 
         <div className="grid grid-cols-2 gap-3">
@@ -197,7 +199,7 @@ export function LiveScannerCard({
             className="flex items-center justify-center gap-2 rounded-xl border border-slate-700/80 bg-slate-900/80 px-4 py-2.5 text-xs font-semibold text-slate-200 transition-colors hover:border-sky-500/40 hover:text-white disabled:opacity-50 whitespace-nowrap"
           >
             <Upload className="h-3.5 w-3.5" />
-            Upload / Paste Chart
+            {t('scanner.uploadBtn')}
           </button>
 
           <button
@@ -210,7 +212,7 @@ export function LiveScannerCard({
             }`}
           >
             <Power className="h-3.5 w-3.5" />
-            {settings.botEnabled ? 'AI Bot: ON' : 'AI Bot: OFF'}
+            {settings.botEnabled ? t('scanner.botOnBtn') : t('scanner.botOffBtn')}
           </button>
         </div>
 
@@ -222,7 +224,7 @@ export function LiveScannerCard({
           className="hidden"
         />
         <p className="text-center text-[11px] text-slate-500">
-          Tip: You can also press Ctrl+V anywhere to analyze a copied chart frame.
+          {t('scanner.pasteTip')}
         </p>
       </div>
     </div>

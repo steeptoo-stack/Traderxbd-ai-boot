@@ -1,9 +1,20 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import * as schema from './schema.ts';
 
 declare global {
   var _postgresPool: Pool | undefined;
+}
+
+export function isSqlHostReachable(): boolean {
+  const host = process.env.SQL_HOST?.trim();
+  if (!host) return false;
+  if (host.startsWith('/')) {
+    return fs.existsSync(path.join(host, '.s.PGSQL.5432'));
+  }
+  return true;
 }
 
 export const createPool = () => {

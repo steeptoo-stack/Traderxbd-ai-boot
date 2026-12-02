@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import type { TradingSignal } from '../types/trading';
 import { CandlestickChart } from './CandlestickChart';
+import { useCms } from '../context/CmsContext';
 
 interface SignalDetailPanelProps {
   signal: TradingSignal | null;
@@ -29,14 +30,15 @@ export function SignalDetailPanel({
   onVerify,
   verifyingId,
 }: SignalDetailPanelProps) {
+  const { t } = useCms();
   if (!signal) {
     return (
       <div className="rounded-xl border border-slate-800/80 bg-[#0B1120] p-10 text-center">
         <p className="font-display text-lg font-semibold text-slate-100">
-          No Active Chart Analysis Yet
+          {t('signals.emptyTitle')}
         </p>
         <p className="mx-auto mt-2 max-w-md text-sm text-slate-400">
-          Click the floating TraderXBD AI BOT logo on your open Quotex chart, or use Capture Open Quotex Tab above to scan the live chart.
+          {t('signals.emptyDesc')}
         </p>
       </div>
     );
@@ -73,10 +75,9 @@ export function SignalDetailPanel({
           <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-violet-400" />
           <div className="text-sm text-violet-100">
             <span className="font-semibold text-violet-300">
-              Dedicated OTC Market Analysis Mode:
+              {t('signals.otcBannerTitle')}
             </span>{' '}
-            {signal.otcNotes ||
-              'Analyzed strictly from visible OTC candle structure and levels. Regular Forex prices are never substituted for OTC feeds.'}
+            {signal.otcNotes || t('signals.otcDefaultNote')}
           </div>
         </div>
       )}
@@ -87,10 +88,10 @@ export function SignalDetailPanel({
           <div className="text-sm text-amber-100">
             <span className="font-semibold text-amber-300">
               {signal.validityStatus === 'LOW_CLARITY_WARNING'
-                ? 'Chart Identification Warning:'
-                : 'Strict Trade Filter Applied:'}
+                ? t('signals.warningClarityTitle')
+                : t('signals.warningFilterTitle')}
             </span>{' '}
-            Signals conflict or chart clarity is insufficient for a directional trade. Bot recommends WAIT.
+            {t('signals.warningBody')}
           </div>
         </div>
       )}
@@ -102,7 +103,7 @@ export function SignalDetailPanel({
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium tracking-wide text-slate-300">
-              Trade Signal Recommendation
+              {t('signals.headerLabel')}
             </span>
             <span className="font-mono text-xs text-slate-300">
               {signal.validityStatus}
@@ -119,7 +120,7 @@ export function SignalDetailPanel({
               </span>
             </div>
             <div className="text-right">
-              <div className="text-xs text-slate-400">Evidence Confidence</div>
+              <div className="text-xs text-slate-400">{t('signals.confidenceLabel')}</div>
               <div className="font-mono text-3xl font-bold text-slate-100">
                 {signal.aiConfidence}%
               </div>
@@ -128,68 +129,69 @@ export function SignalDetailPanel({
 
           <div className="flex items-center justify-between border-t border-white/10 pt-3 text-xs text-slate-300">
             <span>
-              Next Candle:{' '}
+              {t('signals.nextCandleLabel')}{' '}
               <strong className={`font-semibold ${predColor}`}>
                 {signal.nextCandlePrediction}
               </strong>
             </span>
             <span>
-              Confluence: <span className="font-mono">{bullishCount}B / {bearishCount}S / {neutralCount}N</span>
+              {t('signals.confluenceLabel')}{' '}
+              <span className="font-mono">{bullishCount}B / {bearishCount}S / {neutralCount}N</span>
             </span>
           </div>
         </div>
 
         <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-800/80 bg-[#0B1120] p-5 sm:grid-cols-3 lg:col-span-7">
           <div>
-            <div className="text-xs text-slate-400">Current Chart</div>
+            <div className="text-xs text-slate-400">{t('signals.meta.currentChart')}</div>
             <div className="mt-1 font-display text-base font-semibold text-slate-100">
               {signal.detectedAsset}
             </div>
           </div>
           <div>
-            <div className="text-xs text-slate-400">Market Type</div>
+            <div className="text-xs text-slate-400">{t('signals.meta.marketType')}</div>
             <div className="mt-1 text-base font-semibold text-violet-300">
               {signal.marketType}
             </div>
           </div>
           <div>
-            <div className="text-xs text-slate-400">Timeframe</div>
+            <div className="text-xs text-slate-400">{t('signals.meta.timeframe')}</div>
             <div className="mt-1 font-mono text-base font-semibold text-sky-300">
               {signal.timeframe}
             </div>
           </div>
           <div>
-            <div className="text-xs text-slate-400">Market Trend</div>
+            <div className="text-xs text-slate-400">{t('signals.meta.marketTrend')}</div>
             <div className="mt-1 text-sm font-semibold text-slate-100">
               {signal.marketTrend} · {signal.trendStrength}
             </div>
           </div>
           <div>
-            <div className="text-xs text-slate-400">Momentum</div>
+            <div className="text-xs text-slate-400">{t('signals.meta.momentum')}</div>
             <div className="mt-1 text-sm font-semibold text-slate-100">
               {signal.momentum}
             </div>
           </div>
           <div>
-            <div className="text-xs text-slate-400">Selected Strategy</div>
+            <div className="text-xs text-slate-400">{t('signals.meta.selectedStrategy')}</div>
             <div className="mt-1 text-sm font-semibold text-sky-400">
               {signal.selectedStrategy}
             </div>
           </div>
           <div>
-            <div className="text-xs text-slate-400">Support Level</div>
+            <div className="text-xs text-slate-400">{t('signals.meta.supportLevel')}</div>
             <div className="mt-1 font-mono text-sm font-semibold text-emerald-400">
               {signal.supportLevel}
             </div>
           </div>
           <div>
-            <div className="text-xs text-slate-400">Resistance Level</div>
+            <div className="text-xs text-slate-400">{t('signals.meta.resistanceLevel')}</div>
             <div className="mt-1 font-mono text-sm font-semibold text-rose-400">
               {signal.resistanceLevel}
             </div>
           </div>
           <div>
-            <div className="text-xs text-slate-400">Capture Source</div>
+            <div className="text-xs text-slate-400">{t('signals.meta.captureSource')}</div>
             <div className="mt-1 text-sm font-medium text-slate-300">
               {signal.source === 'extension'
                 ? 'Chrome Extension'
@@ -215,7 +217,7 @@ export function SignalDetailPanel({
         <div className="space-y-4 rounded-xl border border-slate-800/80 bg-[#0B1120] p-5">
           <div>
             <h3 className="text-sm font-semibold text-slate-100">
-              Reason for Signal
+              {t('signals.reasonTitle')}
             </h3>
             <p className="mt-1.5 text-sm leading-relaxed text-slate-300">
               {signal.reason}
@@ -223,7 +225,7 @@ export function SignalDetailPanel({
           </div>
           <div className="border-t border-slate-800/80 pt-3">
             <h4 className="text-xs font-semibold text-slate-400">
-              Latest Completed Candles
+              {t('signals.completedCandlesTitle')}
             </h4>
             <p className="mt-1 text-sm text-slate-300">
               {signal.completedCandlesSummary}
@@ -231,7 +233,7 @@ export function SignalDetailPanel({
           </div>
           <div className="border-t border-slate-800/80 pt-3">
             <h4 className="text-xs font-semibold text-sky-400">
-              Current Forming Candle Evaluation
+              {t('signals.formingCandleTitle')}
             </h4>
             <p className="mt-1 text-sm text-slate-300">
               {signal.formingCandleState}
@@ -244,7 +246,7 @@ export function SignalDetailPanel({
             <div>
               <h4 className="flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
                 <TrendingUp className="h-3.5 w-3.5" />
-                Bullish Evidence
+                {t('signals.bullishTitle')}
               </h4>
               <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-slate-300">
                 {signal.bullishEvidence.length > 0 ? (
@@ -252,14 +254,14 @@ export function SignalDetailPanel({
                     <li key={i}>• {item}</li>
                   ))
                 ) : (
-                  <li className="text-slate-500">No strong bullish evidence observed.</li>
+                  <li className="text-slate-500">{t('signals.bullishEmpty')}</li>
                 )}
               </ul>
             </div>
             <div>
               <h4 className="flex items-center gap-1.5 text-xs font-semibold text-rose-400">
                 <TrendingDown className="h-3.5 w-3.5" />
-                Bearish Evidence
+                {t('signals.bearishTitle')}
               </h4>
               <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-slate-300">
                 {signal.bearishEvidence.length > 0 ? (
@@ -267,7 +269,7 @@ export function SignalDetailPanel({
                     <li key={i}>• {item}</li>
                   ))
                 ) : (
-                  <li className="text-slate-500">No strong bearish evidence observed.</li>
+                  <li className="text-slate-500">{t('signals.bearishEmpty')}</li>
                 )}
               </ul>
             </div>
@@ -275,7 +277,7 @@ export function SignalDetailPanel({
 
           <div className="rounded-lg border border-amber-500/25 bg-amber-500/5 p-3.5">
             <div className="text-xs font-semibold text-amber-300">
-              Risk Warning
+              {t('signals.riskWarningTitle')}
             </div>
             <p className="mt-1 text-xs leading-relaxed text-amber-100/90">
               {signal.riskWarning}
@@ -285,7 +287,7 @@ export function SignalDetailPanel({
           {/* Manual Trade Confirmation */}
           <div className="border-t border-slate-800/80 pt-3">
             <div className="mb-2 flex items-center justify-between text-xs text-slate-400">
-              <span>Manual Trade Confirmation (User Controlled)</span>
+              <span>{t('signals.confirmLabel')}</span>
               <span>
                 Status: {signal.tradeTaken} · {signal.actualOutcome}
               </span>
@@ -301,7 +303,7 @@ export function SignalDetailPanel({
                     : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-600'
                 }`}
               >
-                Trade Taken
+                {t('signals.btnTaken')}
               </button>
               <button
                 type="button"
@@ -313,7 +315,7 @@ export function SignalDetailPanel({
                     : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-600'
                 }`}
               >
-                Not Taken
+                {t('signals.btnNotTaken')}
               </button>
               <button
                 type="button"
@@ -326,7 +328,7 @@ export function SignalDetailPanel({
                 }`}
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                Correct
+                {t('signals.btnCorrect')}
               </button>
               <button
                 type="button"
@@ -339,7 +341,7 @@ export function SignalDetailPanel({
                 }`}
               >
                 <XCircle className="h-3.5 w-3.5" />
-                Incorrect
+                {t('signals.btnIncorrect')}
               </button>
             </div>
           </div>

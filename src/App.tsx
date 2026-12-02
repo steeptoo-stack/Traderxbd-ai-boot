@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import {
   Activity,
+  Ban,
   BarChart3,
   Cpu,
   History,
@@ -13,18 +14,22 @@ import {
 } from 'lucide-react';
 import {
   auth,
-  firebaseProjectId,
   formatFirebaseAuthError,
   googleAuthProvider,
   type FormattedAuthError,
 } from './lib/firebase';
 import { AccuracyPerformanceView } from './components/AccuracyPerformanceView';
+import { AdminPanel } from './components/AdminPanel';
+import { AuthPortal } from './components/AuthPortal';
+import { EmailVerificationGate } from './components/EmailVerificationGate';
 import { ExtensionView } from './components/ExtensionView';
 import { LiveScannerCard } from './components/LiveScannerCard';
-import { SettingsView } from './components/SettingsView';
+import { SettingsView, type UserProfileSummary } from './components/SettingsView';
 import { SignalDetailPanel } from './components/SignalDetailPanel';
 import { StrategyEngineView } from './components/StrategyEngineView';
 import { TradingHistoryTable } from './components/TradingHistoryTable';
+import { CmsBlocksBanner } from './components/CmsBlocksBanner';
+import { useCms } from './context/CmsContext';
 import type {
   BotSettings,
   ExtensionStatus,
@@ -67,11 +72,35 @@ const DEFAULT_SETTINGS: BotSettings = {
 };
 
 export default function App() {
+  const { t, refreshCms } = useCms();
+  const [pathname, setPathname] = useState<string>(() =>
+    typeof window !== 'undefined' ? window.location.pathname : '/'
+  );
+
+  useEffect(() => {
+    const onPopState = () => setPathname(window.location.pathname);
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const navigateTo = useCallback((nextPath: '/' | '/admin') => {
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({}, '', nextPath);
+      setPathname(nextPath);
+      if (nextPath === '/') {
+        refreshCms();
+      }
+    }
+  }, [refreshCms]);
+
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState<FormattedAuthError | null>(null);
   const [signingIn, setSigningIn] = useState(false);
   const [downloadingExtension, setDownloadingExtension] = useState(false);
+
+  const [userProfile, setUserProfile] = useState<UserProfileSummary | null>(null);
+  const [suspendedError, setSuspendedError] = useState<string | null>(null);
 
   const [activeSection, setActiveSection] = useState<NavSection>('overview');
   const [signals, setSignals] = useState<TradingSignal[]>([]);
@@ -91,6 +120,26 @@ export default function App() {
 
   const wsRef = useRef<WebSocket | null>(null);
 
+  const isAdminRoute = pathname === '/admin' || pathname.startsWith('/admin/');
+
+  const syncUserProfile = useCallback(async (user: User, fullName?: string) => {
+    try {
+      const token = await user.getIdToken();
+      await fetch('/api/auth/sync-profile', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          fullName: fullName || user.displayName || '',
+        }),
+      });
+    } catch {
+      // non-fatal during background profile sync
+    }
+  }, []);
+
   const authedFetch = useCallback(
     async (url: string, options: RequestInit = {}) => {
       if (!firebaseUser) throw new Error('Not signed in');
@@ -105,6 +154,11 @@ export default function App() {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (json.code === 'auth/account-suspended') {
+          setSuspendedError(
+            json.error || 'Your account has been suspended by an administrator.'
+          );
+        }
         throw new Error(json.error || `Request failed (${res.status})`);
       }
       return json;
@@ -113,15 +167,26 @@ export default function App() {
   );
 
   const loadWorkspaceData = useCallback(async () => {
-    if (!firebaseUser) return;
+    if (!firebaseUser || !firebaseUser.emailVerified) return;
     setLoadingData(true);
     setBannerError(null);
+    setSuspendedError(null);
     try {
       const [meData, sigData] = await Promise.all([
         authedFetch('/api/auth/me'),
         authedFetch('/api/signals'),
       ]);
-      if (meData.user?.extensionToken) setExtensionToken(meData.user.extensionToken);
+      if (meData.user) {
+        setUserProfile({
+          fullName: meData.user.fullName || firebaseUser.displayName || 'Trader',
+          email: meData.user.email || firebaseUser.email || '',
+          authProvider: meData.user.authProvider || 'password',
+          emailVerified: Boolean(meData.user.emailVerified),
+        });
+        if (meData.user.extensionToken) {
+          setExtensionToken(meData.user.extensionToken);
+        }
+      }
       if (meData.settings) setSettings(meData.settings);
       if (meData.extensionStatus) setExtensionStatus(meData.extensionStatus);
 
@@ -143,24 +208,33 @@ export default function App() {
     const unsub = onAuthStateChanged(auth, (user) => {
       setFirebaseUser(user);
       setAuthReady(true);
+      if (!user) {
+        setUserProfile(null);
+        setSuspendedError(null);
+      }
     });
     return () => unsub();
   }, []);
 
   useEffect(() => {
-    if (firebaseUser) {
+    if (isAdminRoute) return;
+    if (firebaseUser && firebaseUser.emailVerified) {
       loadWorkspaceData();
+    } else if (firebaseUser && !firebaseUser.emailVerified) {
+      syncUserProfile(firebaseUser);
     } else {
       setSignals([]);
       setSelectedSignalId(null);
       setStats(EMPTY_STATS);
       setExtensionToken('');
     }
-  }, [firebaseUser, loadWorkspaceData]);
+  }, [firebaseUser, isAdminRoute, loadWorkspaceData, syncUserProfile]);
 
   // Real-time WebSocket sync for Extension <-> Dashboard updates
   useEffect(() => {
-    if (!firebaseUser) return;
+    if (isAdminRoute || !firebaseUser || !firebaseUser.emailVerified || suspendedError) {
+      return;
+    }
     let active = true;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -189,7 +263,6 @@ export default function App() {
                 return [incoming, ...prev];
               });
               setSelectedSignalId(incoming.id);
-              // Refresh computed stats from backend
               authedFetch('/api/signals')
                 .then((d) => {
                   if (d.stats) setStats(d.stats);
@@ -209,6 +282,8 @@ export default function App() {
               setExtensionStatus(msg.extensionStatus);
             } else if (msg.type === 'SETTINGS_UPDATED' && msg.settings) {
               setSettings(msg.settings);
+            } else if (msg.type === 'CMS_UPDATED') {
+              refreshCms();
             }
           } catch {
             // ignore malformed socket frame
@@ -232,10 +307,11 @@ export default function App() {
       if (reconnectTimer) clearTimeout(reconnectTimer);
       wsRef.current?.close();
     };
-  }, [firebaseUser, authedFetch]);
+  }, [firebaseUser, isAdminRoute, suspendedError, authedFetch, refreshCms]);
 
   // Website <-> Chrome Extension messaging bridge
   useEffect(() => {
+    if (isAdminRoute) return;
     const onMessage = (event: MessageEvent) => {
       if (event.source !== window || event.origin !== window.location.origin) return;
       const msg = event.data;
@@ -251,14 +327,15 @@ export default function App() {
       window.location.origin
     );
     return () => window.removeEventListener('message', onMessage);
-  }, []);
+  }, [isAdminRoute]);
 
   const handleGoogleSignIn = async () => {
     if (signingIn) return;
     setSigningIn(true);
     setAuthError(null);
     try {
-      await signInWithPopup(auth, googleAuthProvider);
+      const cred = await signInWithPopup(auth, googleAuthProvider);
+      await syncUserProfile(cred.user);
     } catch (err: unknown) {
       setAuthError(formatFirebaseAuthError(err));
     } finally {
@@ -267,6 +344,7 @@ export default function App() {
   };
 
   const handleSignOut = async () => {
+    setSuspendedError(null);
     await signOut(auth);
   };
 
@@ -452,13 +530,18 @@ export default function App() {
     if (data.extensionToken) setExtensionToken(data.extensionToken);
   };
 
+  // Dedicated isolated Super Admin route at /admin
+  if (isAdminRoute) {
+    return <AdminPanel onNavigateHome={() => navigateTo('/')} />;
+  }
+
   const selectedSignal =
     signals.find((s) => s.id === selectedSignalId) ?? signals[0] ?? null;
 
   if (!authReady) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#060913] text-slate-300">
-        <div className="text-sm font-medium">Initializing TraderXBD Terminal...</div>
+        <div className="text-sm font-medium">{t('dashboard.initText')}</div>
       </div>
     );
   }
@@ -469,136 +552,174 @@ export default function App() {
         {/* Clean 3-zone Top Bar */}
         <header className="flex items-center justify-between gap-8 border-b border-slate-800/80 px-6 py-4">
           <span className="font-display text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0">
-            TraderXBD
+            {t('brand.name')}
           </span>
           <nav className="hidden items-center gap-6 text-sm font-medium text-slate-400 md:flex">
-            <span className="whitespace-nowrap">Auto Chart Vision</span>
-            <span className="whitespace-nowrap">20-Strategy Engine</span>
-            <span className="whitespace-nowrap">OTC Dedicated Mode</span>
-            <span className="whitespace-nowrap">Chrome Extension</span>
+            <span className="whitespace-nowrap">{t('home.topNav.vision')}</span>
+            <span className="whitespace-nowrap">{t('home.topNav.strategies')}</span>
+            <span className="whitespace-nowrap">{t('home.topNav.otc')}</span>
+            <span className="whitespace-nowrap">{t('home.topNav.extension')}</span>
           </nav>
-          <button
-            type="button"
-            disabled={signingIn}
-            onClick={handleGoogleSignIn}
-            className="rounded-lg bg-gradient-to-r from-sky-500 to-violet-600 px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-60 whitespace-nowrap shrink-0"
-          >
-            {signingIn ? 'Signing In...' : 'Sign In with Google'}
-          </button>
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={() => navigateTo('/admin')}
+              className="rounded-lg border border-slate-800 bg-[#0B1120] px-3 py-2 text-xs font-medium text-slate-400 hover:border-violet-500/40 hover:text-violet-300 whitespace-nowrap"
+            >
+              {t('home.topNav.adminBtn')}
+            </button>
+            <button
+              type="button"
+              disabled={signingIn}
+              onClick={handleGoogleSignIn}
+              className="rounded-lg bg-gradient-to-r from-sky-500 to-violet-600 px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-60 whitespace-nowrap"
+            >
+              {signingIn ? t('home.topNav.googleConnecting') : t('home.topNav.googleBtn')}
+            </button>
+          </div>
         </header>
 
-        <main className="mx-auto flex w-full max-w-5xl flex-1 items-center px-6 py-12">
+        <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center gap-8 px-6 py-10">
+          <CmsBlocksBanner page="Homepage" />
+
           <div className="grid w-full grid-cols-1 items-center gap-12 lg:grid-cols-12">
             <div className="space-y-6 lg:col-span-7">
               <div className="text-xs font-semibold tracking-wide text-sky-400">
-                TraderXBD · AI BOT
+                {t('home.hero.badge')}
               </div>
               <h1 className="font-display text-4xl font-bold leading-tight tracking-tight text-white sm:text-5xl [text-wrap:balance]">
-                Institutional Chart Analysis for Your Open Quotex Screen
+                {t('home.hero.heading')}
               </h1>
               <p className="max-w-xl text-base leading-relaxed text-slate-400">
-                No manual pair selection. Click the floating TraderXBD AI BOT logo directly on Quotex to capture your active chart, separate OTC from regular markets, evaluate 20 technical strategies, and receive strict CALL, PUT, or WAIT signals backed by PostgreSQL performance tracking.
+                {t('home.hero.description')}
               </p>
 
               <div className="flex flex-wrap items-center gap-4">
-                <button
-                  type="button"
-                  disabled={signingIn}
-                  onClick={handleGoogleSignIn}
-                  className="rounded-xl bg-gradient-to-r from-sky-500 to-violet-600 px-6 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-60 whitespace-nowrap"
-                >
-                  {signingIn ? 'Connecting to Google...' : 'Launch AI Terminal with Google'}
-                </button>
                 <button
                   type="button"
                   disabled={downloadingExtension}
                   onClick={handleDownloadExtension}
                   className="rounded-xl border border-slate-700 bg-[#0B1120] px-5 py-3 text-sm font-semibold text-slate-200 transition-colors hover:border-sky-500/40 disabled:opacity-60 whitespace-nowrap"
                 >
-                  {downloadingExtension ? 'Packaging ZIP...' : 'Download Chrome Extension'}
+                  {downloadingExtension
+                    ? t('home.hero.downloadingExtBtn')
+                    : t('home.hero.downloadExtBtn')}
                 </button>
               </div>
 
+              <div className="grid max-w-xl grid-cols-1 gap-2 rounded-xl border border-slate-800/80 bg-[#0B1120]/70 p-4 text-xs text-slate-400 sm:grid-cols-3">
+                <div>
+                  <div className="text-[11px] text-slate-500">{t('home.hero.cap1Label')}</div>
+                  <div className="mt-0.5 font-semibold text-slate-200">
+                    {t('home.hero.cap1Value')}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-slate-500">{t('home.hero.cap2Label')}</div>
+                  <div className="mt-0.5 font-semibold text-sky-400">
+                    {t('home.hero.cap2Value')}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-slate-500">{t('home.hero.cap3Label')}</div>
+                  <div className="mt-0.5 font-semibold text-amber-400">
+                    {t('home.hero.cap3Value')}
+                  </div>
+                </div>
+              </div>
+
               <p className="text-xs text-slate-500">
-                Desktop Chrome / Brave / Edge required for the extension. Standard Android Chrome does not support desktop extensions; mobile users can sign in and scan chart screenshots directly in the Web Terminal.
+                {t('home.hero.desktopNote')}
               </p>
 
-              {authError && (
-                <div className="space-y-2 rounded-xl border border-rose-500/35 bg-rose-500/10 p-4 text-xs text-rose-200">
-                  <p className="font-semibold text-rose-300">{authError.message}</p>
-                  {authError.unauthorizedDomain && (
-                    <div className="flex flex-wrap items-center gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          navigator.clipboard.writeText(authError.unauthorizedDomain!)
-                        }
-                        className="rounded-md border border-rose-400/30 bg-rose-500/15 px-2.5 py-1 font-mono text-[11px] text-rose-200 hover:bg-rose-500/25"
-                      >
-                        Copy Domain: {authError.unauthorizedDomain}
-                      </button>
-                      <a
-                        href={`https://console.firebase.google.com/project/${firebaseProjectId}/authentication/settings`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-sky-300 hover:border-sky-500/40"
-                      >
-                        Open Firebase Authorized Domains
-                      </a>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              <div className="flex items-center gap-2 pt-2 text-xs text-slate-500">
-                <ShieldCheck className="h-4 w-4 text-emerald-400" />
-                <span>
-                  Never collects Quotex passwords or financial credentials. All trade execution remains 100% under your manual control.
-                </span>
+              <div className="flex items-center gap-2 text-xs text-slate-500">
+                <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />
+                <span>{t('home.hero.securityNote')}</span>
               </div>
             </div>
 
             <div className="lg:col-span-5">
-              <div className="rounded-2xl border border-slate-800/90 bg-[#0B1120] p-6">
-                <div className="mx-auto aspect-square w-56 overflow-hidden rounded-2xl border border-sky-500/40 bot-glow">
-                  <img
-                    src="/src/assets/images/traderxbd_ai_logo_1796213654163.jpg"
-                    alt="TraderXBD AI BOT"
-                    referrerPolicy="no-referrer"
-                    className="h-full w-full object-cover"
-                  />
-                </div>
-                <div className="mt-6 space-y-2 border-t border-slate-800 pt-4 text-xs text-slate-400">
-                  <div className="flex justify-between">
-                    <span>Chart Detection</span>
-                    <span className="font-semibold text-slate-200">Automatic Visible Tab</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Strategy Engine</span>
-                    <span className="font-semibold text-sky-400">20 Independent Confluence</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Filter Policy</span>
-                    <span className="font-semibold text-amber-400">Strict WAIT on Conflict</span>
-                  </div>
-                </div>
-              </div>
+              <AuthPortal
+                onGoogleSignIn={handleGoogleSignIn}
+                signingInGoogle={signingIn}
+                externalError={authError}
+                onClearExternalError={() => setAuthError(null)}
+                onUserAuthenticated={async (user) => {
+                  await syncUserProfile(user);
+                  if (user.emailVerified) {
+                    await loadWorkspaceData();
+                  }
+                }}
+              />
             </div>
           </div>
         </main>
+
+        <footer className="border-t border-slate-800/80 bg-[#070B16]/80 px-6 py-5 text-xs text-slate-500">
+          <div className="mx-auto max-w-6xl space-y-3">
+            <CmsBlocksBanner page="Footer" />
+            <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+              <p className="max-w-3xl leading-relaxed">{t('footer.disclaimerText')}</p>
+              <span className="shrink-0 font-medium text-slate-400">
+                {t('footer.copyrightText')}
+              </span>
+            </div>
+          </div>
+        </footer>
+      </div>
+    );
+  }
+
+  // Enforce email verification before granting full access to AI BOT
+  if (!firebaseUser.emailVerified) {
+    return (
+      <EmailVerificationGate
+        user={firebaseUser}
+        onVerified={async () => {
+          await syncUserProfile(firebaseUser);
+          setFirebaseUser(auth.currentUser);
+          await loadWorkspaceData();
+        }}
+        onSignOut={handleSignOut}
+      />
+    );
+  }
+
+  // Block suspended accounts immediately
+  if (suspendedError) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#060913] px-4 text-slate-100">
+        <div className="w-full max-w-md space-y-4 rounded-2xl border border-rose-500/40 bg-[#0B1120] p-7 text-center">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-rose-500/15 text-rose-400">
+            <Ban className="h-6 w-6" />
+          </div>
+          <h1 className="font-display text-lg font-bold text-white">
+            {t('profile.suspendedTitle')}
+          </h1>
+          <p className="text-xs leading-relaxed text-rose-200">{suspendedError}</p>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="w-full rounded-xl border border-slate-700 bg-[#060913] py-2.5 text-xs font-semibold text-slate-200 hover:border-rose-500/40"
+          >
+            {t('profile.signOutBtn')}
+          </button>
+        </div>
       </div>
     );
   }
 
   const navItems: { id: NavSection; label: string; icon: typeof LayoutDashboard }[] = [
-    { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-    { id: 'current', label: 'Current Analysis', icon: Activity },
-    { id: 'strategies', label: 'Strategy Engine', icon: Cpu },
-    { id: 'history', label: 'Trading History', icon: History },
-    { id: 'performance', label: 'Accuracy Stats', icon: BarChart3 },
-    { id: 'extension', label: 'Chrome Extension', icon: Puzzle },
-    { id: 'settings', label: 'Settings', icon: Settings },
+    { id: 'overview', label: t('nav.overview'), icon: LayoutDashboard },
+    { id: 'current', label: t('nav.current'), icon: Activity },
+    { id: 'strategies', label: t('nav.strategies'), icon: Cpu },
+    { id: 'history', label: t('nav.history'), icon: History },
+    { id: 'performance', label: t('nav.performance'), icon: BarChart3 },
+    { id: 'extension', label: t('nav.extension'), icon: Puzzle },
+    { id: 'settings', label: t('nav.settings'), icon: Settings },
   ];
+
+  const displayEmail = userProfile?.email || firebaseUser.email || '';
 
   return (
     <div className="flex min-h-screen bg-[#060913] text-slate-100">
@@ -608,16 +729,16 @@ export default function App() {
           <div className="flex items-center gap-3 px-2 py-2">
             <img
               src="/src/assets/images/traderxbd_ai_logo_1796213654163.jpg"
-              alt="TraderXBD"
+              alt={t('brand.name')}
               referrerPolicy="no-referrer"
               className="h-9 w-9 rounded-lg border border-sky-500/40 object-cover"
             />
             <div>
               <div className="font-display text-base font-bold leading-none text-white">
-                TraderXBD
+                {t('brand.name')}
               </div>
               <div className="mt-1 text-[10px] font-semibold tracking-wider text-sky-400">
-                AI BOT
+                {t('brand.subtitle')}
               </div>
             </div>
           </div>
@@ -647,16 +768,14 @@ export default function App() {
 
         <div className="space-y-3 border-t border-slate-800/80 pt-4">
           <div className="px-2 text-[11px] text-slate-400">
-            <div className="truncate font-medium text-slate-200">
-              {firebaseUser.email}
-            </div>
-            <div className="mt-1 flex items-center gap-1.5">
+            <div className="truncate font-medium text-slate-200">{displayEmail}</div>
+            <div className="mt-1.5 flex items-center gap-1.5">
               <span
                 className={`inline-block h-1.5 w-1.5 rounded-full ${
                   wsConnected ? 'bg-emerald-400' : 'bg-slate-500'
                 }`}
               />
-              <span>{wsConnected ? 'Live Sync Connected' : 'Connecting Sync...'}</span>
+              <span>{wsConnected ? t('nav.syncConnected') : t('nav.syncConnecting')}</span>
             </div>
           </div>
           <button
@@ -665,7 +784,7 @@ export default function App() {
             className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-slate-400 hover:bg-slate-900 hover:text-rose-300"
           >
             <LogOut className="h-3.5 w-3.5" />
-            <span>Sign Out</span>
+            <span>{t('profile.signOutBtn')}</span>
           </button>
         </div>
       </aside>
@@ -676,7 +795,7 @@ export default function App() {
         <header className="flex items-center justify-between gap-8 border-b border-slate-800/80 bg-[#070B16]/80 px-6 py-3.5">
           <div className="flex items-center gap-3 text-xs text-slate-400">
             <span className="font-display text-sm font-bold text-white lg:hidden">
-              TraderXBD
+              {t('brand.name')}
             </span>
             <span className="hidden font-medium text-slate-200 lg:inline">
               {navItems.find((n) => n.id === activeSection)?.label}
@@ -685,7 +804,7 @@ export default function App() {
               <>
                 <span aria-hidden="true">·</span>
                 <span className="truncate max-w-[220px]">
-                  Active Chart: {selectedSignal.detectedAsset} ({selectedSignal.marketType})
+                  {t('nav.topBarActiveChartPrefix')} {selectedSignal.detectedAsset} ({selectedSignal.marketType})
                 </span>
               </>
             )}
@@ -694,10 +813,19 @@ export default function App() {
           <div className="flex items-center gap-3 shrink-0">
             <button
               type="button"
+              onClick={() => setActiveSection('settings')}
+              className="hidden items-center gap-2 rounded-lg border border-slate-800 bg-[#0B1120] px-3 py-1.5 text-xs text-slate-300 hover:border-sky-500/40 sm:inline-flex"
+            >
+              <span className="max-w-[180px] truncate font-medium text-white">
+                {displayEmail}
+              </span>
+            </button>
+            <button
+              type="button"
               onClick={() => setActiveSection('extension')}
               className="rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:border-sky-500/40 whitespace-nowrap shrink-0"
             >
-              Extension Setup
+              {t('nav.topBarExtBtn')}
             </button>
           </div>
         </header>
@@ -729,6 +857,8 @@ export default function App() {
 
           {activeSection === 'overview' && (
             <div className="space-y-6">
+              <CmsBlocksBanner page="AI Dashboard" />
+
               <LiveScannerCard
                 settings={settings}
                 extensionStatus={extensionStatus}
@@ -742,7 +872,9 @@ export default function App() {
               {/* 4-Column KPI Row */}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <div className="rounded-xl border border-slate-800/90 bg-[#0B1120] p-5">
-                  <div className="text-xs text-slate-400">Total Chart Scans</div>
+                  <div className="text-xs text-slate-400">
+                    {t('dashboard.kpi.scansTitle')}
+                  </div>
                   <div className="mt-1.5 font-mono text-2xl font-bold text-slate-100">
                     {stats.totalAnalyzed}
                   </div>
@@ -753,7 +885,7 @@ export default function App() {
 
                 <div className="rounded-xl border border-slate-800/90 bg-[#0B1120] p-5">
                   <div className="text-xs text-slate-400">
-                    Verified Prediction Accuracy
+                    {t('dashboard.kpi.accuracyTitle')}
                   </div>
                   <div className="mt-1.5 font-mono text-2xl font-bold text-emerald-400">
                     {stats.historicalPredictionAccuracy !== null
@@ -767,27 +899,29 @@ export default function App() {
 
                 <div className="rounded-xl border border-slate-800/90 bg-[#0B1120] p-5">
                   <div className="text-xs text-slate-400">
-                    Average AI Confidence
+                    {t('dashboard.kpi.confidenceTitle')}
                   </div>
                   <div className="mt-1.5 font-mono text-2xl font-bold text-sky-400">
                     {stats.totalAnalyzed > 0 ? `${stats.avgAiConfidence}%` : '—'}
                   </div>
                   <div className="mt-1 text-xs text-slate-500">
-                    Strict Filter Threshold: {settings.minConfidenceThreshold}%
+                    {t('dashboard.kpi.thresholdPrefix', {
+                      threshold: settings.minConfidenceThreshold,
+                    })}
                   </div>
                 </div>
 
                 <div className="rounded-xl border border-slate-800/90 bg-[#0B1120] p-5">
                   <div className="text-xs text-slate-400">
-                    Floating Extension Status
+                    {t('dashboard.kpi.extStatusTitle')}
                   </div>
                   <div className="mt-1.5 text-lg font-bold text-violet-300">
-                    {extensionStatus ? 'Active Sync' : 'Ready to Pair'}
+                    {extensionStatus ? t('dashboard.kpi.extActive') : t('dashboard.kpi.extReady')}
                   </div>
                   <div className="mt-1 truncate text-xs text-slate-500">
                     {extensionStatus
-                      ? `Last: ${extensionStatus.lastAsset}`
-                      : 'Install extension to scan Quotex directly'}
+                      ? `${t('dashboard.kpi.extLastPrefix')} ${extensionStatus.lastAsset}`
+                      : t('dashboard.kpi.extPrompt')}
                   </div>
                 </div>
               </div>
@@ -795,7 +929,7 @@ export default function App() {
               {/* Latest Signal Preview */}
               {loadingData ? (
                 <div className="rounded-xl border border-slate-800/80 bg-[#0B1120] p-8 text-center text-xs text-slate-400">
-                  Loading PostgreSQL trading history...
+                  {t('dashboard.loadingText')}
                 </div>
               ) : (
                 <SignalDetailPanel
@@ -865,9 +999,27 @@ export default function App() {
           )}
 
           {activeSection === 'settings' && (
-            <SettingsView settings={settings} onSave={handleUpdateSettings} />
+            <SettingsView
+              settings={settings}
+              onSave={handleUpdateSettings}
+              firebaseUser={firebaseUser}
+              userProfile={userProfile}
+              onProfileLinked={loadWorkspaceData}
+            />
           )}
         </main>
+
+        <footer className="border-t border-slate-800/80 bg-[#070B16]/70 px-6 py-4 text-xs text-slate-500">
+          <div className="mx-auto max-w-[1380px] space-y-2.5">
+            <CmsBlocksBanner page="Footer" />
+            <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+              <p className="max-w-3xl leading-relaxed">{t('footer.disclaimerText')}</p>
+              <span className="shrink-0 font-medium text-slate-400">
+                {t('footer.copyrightText')}
+              </span>
+            </div>
+          </div>
+        </footer>
       </div>
     </div>
   );

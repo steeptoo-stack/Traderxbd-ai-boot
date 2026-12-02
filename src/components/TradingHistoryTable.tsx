@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { CheckCircle2, Search, Trash2, XCircle } from 'lucide-react';
 import type { TradingSignal } from '../types/trading';
+import { useCms } from '../context/CmsContext';
 
 interface TradingHistoryTableProps {
   signals: TradingSignal[];
@@ -23,6 +24,7 @@ export function TradingHistoryTable({
   onVerify,
   onDelete,
 }: TradingHistoryTableProps) {
+  const { t } = useCms();
   const [filter, setFilter] = useState<'ALL' | 'CALL' | 'PUT' | 'WAIT' | 'OTC' | 'VERIFIED'>('ALL');
   const [query, setQuery] = useState('');
 
@@ -60,7 +62,7 @@ export function TradingHistoryTable({
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              {tab === 'ALL' ? 'All Signals' : tab}
+              {tab === 'ALL' ? t('history.tabAll') : tab}
             </button>
           ))}
         </div>
@@ -71,7 +73,7 @@ export function TradingHistoryTable({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter detected asset or strategy"
+            placeholder={t('history.searchPlaceholder')}
             className="w-full rounded-lg border border-slate-800 bg-[#0B1120] py-2 pl-8 pr-3 text-xs text-slate-200 placeholder-slate-500 focus:border-sky-500/50 focus:outline-none"
           />
         </div>
@@ -80,10 +82,10 @@ export function TradingHistoryTable({
       {filtered.length === 0 ? (
         <div className="rounded-xl border border-slate-800/80 bg-[#0B1120] p-10 text-center">
           <p className="text-sm font-medium text-slate-300">
-            No matching analysis records found
+            {t('history.emptyTitle')}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Every Quotex chart scan is permanently recorded in PostgreSQL with full strategy breakdown and verification controls.
+            {t('history.emptyDesc')}
           </p>
         </div>
       ) : (
@@ -91,15 +93,15 @@ export function TradingHistoryTable({
           <table className="w-full min-w-[920px] text-left text-xs">
             <thead className="border-b border-slate-800 text-slate-400">
               <tr>
-                <th className="px-4 py-3 font-medium">Date & Time</th>
-                <th className="px-4 py-3 font-medium">Detected Market</th>
-                <th className="px-4 py-3 font-medium">Type / TF</th>
-                <th className="px-4 py-3 font-medium">Strategy</th>
-                <th className="px-4 py-3 font-medium">Signal</th>
-                <th className="px-4 py-3 font-medium text-right">Confidence</th>
-                <th className="px-4 py-3 font-medium">Trade Status</th>
-                <th className="px-4 py-3 font-medium">Verified Outcome</th>
-                <th className="px-4 py-3 font-medium text-right">Actions</th>
+                <th className="px-4 py-3 font-medium">{t('other.historyColDate')}</th>
+                <th className="px-4 py-3 font-medium">{t('other.historyColMarket')}</th>
+                <th className="px-4 py-3 font-medium">{t('other.historyColTypeTf')}</th>
+                <th className="px-4 py-3 font-medium">{t('other.historyColStrategy')}</th>
+                <th className="px-4 py-3 font-medium">{t('other.historyColSignal')}</th>
+                <th className="px-4 py-3 font-medium text-right">{t('other.historyColConfidence')}</th>
+                <th className="px-4 py-3 font-medium">{t('other.historyColTradeStatus')}</th>
+                <th className="px-4 py-3 font-medium">{t('other.historyColOutcome')}</th>
+                <th className="px-4 py-3 font-medium text-right">{t('other.historyColActions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/70">
@@ -158,7 +160,7 @@ export function TradingHistoryTable({
                               : 'text-slate-500'
                         }
                       >
-                        {row.verified ? row.actualOutcome : 'Unverified'}
+                        {row.verified ? row.actualOutcome : t('history.unverifiedLabel')}
                       </span>
                     </td>
                     <td

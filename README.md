@@ -51,16 +51,24 @@ Provision a PostgreSQL instance (Cloud SQL, Render PostgreSQL, or Supabase/Neon)
 npx drizzle-kit push --config=src/db/drizzle.config.ts
 ```
 
-### 3. Firebase Authorized Domains
-When deploying to Vercel, Render, or a custom domain (or running locally on `localhost`), open **Firebase Console → Authentication → Settings → Authorized domains** and add your deployment hostname (e.g., `your-app.vercel.app`, `localhost`) so Google Sign-In (`signInWithPopup`) succeeds without `auth/unauthorized-domain`.
+### 3. Firebase Authentication Configuration
+1. **Authorized Domains**: When deploying to Vercel, Render, or a custom domain (or running locally on `localhost`), open **Firebase Console → Authentication → Settings → Authorized domains** and add your deployment hostname (e.g., `your-app.vercel.app`, `localhost`) so Sign-In and verification links succeed without `auth/unauthorized-domain`.
+2. **Sign-in Providers**: Under **Firebase Console → Authentication → Sign-in method**, ensure **Email/Password** (with Email link optional) and **Google** are both **Enabled**.
+3. **Prevent Duplicate Accounts**: Under **Firebase Console → Authentication → Settings → User account linking**, keep **Link accounts that use the same email** ("One account per email address") enabled so existing Google accounts cannot be duplicated.
 
-### 4. Backend on Render
+### 4. Super Admin Panel (`/admin`) Environment Variables
+Generate a scrypt password hash locally and configure `ADMIN_USERNAME` and `ADMIN_PASSWORD_HASH` as server-side secrets (never commit passwords or hashes to GitHub):
+```bash
+node -e "const c=require('crypto');const p='YOUR_STRONG_PASSWORD';const s=c.randomBytes(16).toString('hex');console.log('scrypt$'+s+'$'+c.scryptSync(p,s,64).toString('hex'))"
+```
+
+### 5. Backend on Render
 Use `render.yaml` or create a Render Web Service:
 - **Build Command**: `npm install && npm run build`
 - **Start Command**: `NODE_ENV=production node server.ts`
-- **Environment Variables**: `GEMINI_API_KEY`, `SQL_HOST`, `SQL_USER`, `SQL_PASSWORD`, `SQL_DB_NAME`, `APP_URL`, `FRONTEND_URL`
+- **Environment Variables**: `GEMINI_API_KEY`, `SQL_HOST`, `SQL_USER`, `SQL_PASSWORD`, `SQL_DB_NAME`, `APP_URL`, `FRONTEND_URL`, `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH`
 
-### 5. Frontend on Vercel
+### 6. Frontend on Vercel
 Update the backend destination URL in `vercel.json` to your Render service URL and deploy the repository on Vercel (`npm run build`, output directory `dist`).
 
 ---
